@@ -152,6 +152,12 @@ run 1 的 3 筆失敗、run 2 和 run 3 各 2 筆失敗，都是刻意設計的�
 
 整套測試：`python -m pytest` → **132 passed**（unit 99、integration 17、e2e 16，約 141 秒）。瀏覽器整合測試在補回歸測試前另外連跑過 5 次，每次都是 11/11。
 
+上面 E2E 的數字對應版本庫裡的 `artifacts/e2e_last_run.json`、`artifacts/e2e_breaker_last_run.json`。平常跑測試（含每次交付）只會把紀錄寫到 `artifacts/logs/`（不進版本庫），不會改到這兩個檔；要刻意更新時加上環境變數，並在同一個 commit 裡改 README 的數字：
+
+```powershell
+$env:HLA_UPDATE_RECORDS = "1"; python -m pytest tests/e2e; Remove-Item Env:HLA_UPDATE_RECORDS
+```
+
 ### 外部公開數據壓測（DummyJSON，50 筆）
 
 上游資料不是自己編的：取 [DummyJSON](https://dummyjson.com/carts) 公開購物車的前 40 個品項，每個品項當一張訂單；數量 ≥ 4 是批發單（API 不支援，必須走網頁）；價格維持上游給的 JSON 浮點數，其中 3 筆刻意帶「救得回來的髒資料」（數量是字串、客戶代碼前後有空白、價格是字串）。再加 5 筆原封不動的重送、5 筆壞資料：

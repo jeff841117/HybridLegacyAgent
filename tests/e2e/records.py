@@ -1,9 +1,11 @@
-"""Run records the README quotes (artifacts/e2e_*.json). They are committed, so they must not
+"""E2E run records. A plain run writes them to artifacts/logs/ (git-ignored); HLA_UPDATE_RECORDS=1
+refreshes the committed copies the README quotes (artifacts/e2e_*.json). Either way they must not
 carry machine-specific absolute paths (drive letters, home or temp folders, user names)."""
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import tempfile
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -44,12 +46,24 @@ def portable(value: Any) -> Any:
     return value
 
 
+UPDATE_ENV = "HLA_UPDATE_RECORDS"
+
+
+def record_dir() -> Path:
+    """Where a run writes its record. Normally artifacts/logs/ (git-ignored), so a plain test run
+    or delivery never touches committed files. With HLA_UPDATE_RECORDS=1: artifacts/, the files the
+    README quotes - refresh them on purpose, then update the README numbers in the same commit."""
+    if os.environ.get(UPDATE_ENV, "").strip().lower() in {"1", "true", "yes", "on"}:
+        return PROJECT_ROOT / "artifacts"
+    return PROJECT_ROOT / "artifacts" / "logs"
+
+
 def write_record(name: str, data: dict, *, indent: int = 2) -> Path:
     text = json.dumps(portable(data), ensure_ascii=False, indent=indent)
     leaked = _WINDOWS_PATH.search(text) or next((r for r in _POSIX_ROOTS if r in text), None)
     if leaked:  # never commit a record that still points into this machine
         raise AssertionError(f"absolute path left in {name}: {leaked}")
-    path = PROJECT_ROOT / "artifacts" / name
-    path.parent.mkdir(exist_ok=True)
+    path = record_dir() / name
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text + "\n", encoding="utf-8")
     return path

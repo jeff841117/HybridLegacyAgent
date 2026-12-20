@@ -6,7 +6,8 @@ Batch (arrival order): W01 W02 W03 W04 R01 W05 R02 W06 R03
      of its selectors. W01-W03 fail on the UI (with retries and screenshots) and open the
      browser circuit breaker; from W04 on they must fail fast (CIRCUIT_OPEN) without the browser.
   R* retail orders: the API takes them, before and after the breaker opened.
-Evidence: artifacts/e2e_breaker_last_run.json (numbers quoted in the README).
+Evidence: artifacts/logs/e2e_breaker_last_run.json; HLA_UPDATE_RECORDS=1 refreshes the committed copy
+artifacts/e2e_breaker_last_run.json that the README quotes.
 """
 
 from __future__ import annotations

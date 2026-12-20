@@ -7,8 +7,8 @@ Three runs against the same ERP:
                                                                  still stop every duplicate
 Then the ERP's SQLite file is opened directly to prove there is no duplicate external_id.
 
-Seed: HLA_E2E_SEED (default 20261218). Evidence: artifacts/failures/, artifacts/logs/, and
-artifacts/e2e_last_run.json (numbers quoted in the README).
+Seed: HLA_E2E_SEED (default 20261218). Evidence: artifacts/failures/ and artifacts/logs/ (run record
+e2e_last_run.json goes there too; HLA_UPDATE_RECORDS=1 refreshes the committed copy the README quotes).
 """
 
 from __future__ import annotations
