@@ -1,0 +1,13 @@
+[project]
+name = "hybrid-legacy-agent"
+version = "0.1.0"
+description = "API-first, browser-fallback order sync agent for a legacy ERP, with strict idempotency."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = [
+    "integration: needs a running Mock ERP subprocess and Playwright Chromium",
+    "e2e: end-to-end chaos run (slow)",
+]

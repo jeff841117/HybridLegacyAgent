@@ -1,0 +1,402 @@
+[
+ {
+  "external_order_id": "DJ-001-01",
+  "customer_code": "C0001",
+  "sku": "DJP-0162",
+  "quantity": 4,
+  "unit_price": 29.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-001-02",
+  "customer_code": "C0001",
+  "sku": "DJP-0113",
+  "quantity": 3,
+  "unit_price": 3999.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-001-03",
+  "customer_code": "C0001",
+  "sku": "DJP-0122",
+  "quantity": 3,
+  "unit_price": 299.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-001-04",
+  "customer_code": "C0001",
+  "sku": "DJP-0138",
+  "quantity": 2,
+  "unit_price": 8.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-002-01",
+  "customer_code": "C0002",
+  "sku": "DJP-0086",
+  "quantity": 5,
+  "unit_price": 19.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-002-02",
+  "customer_code": "C0002",
+  "sku": "DJP-0104",
+  "quantity": "2",
+  "unit_price": 19.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-003-01",
+  "customer_code": "C0003",
+  "sku": "DJP-0024",
+  "quantity": 1,
+  "unit_price": 14.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-003-02",
+  "customer_code": "  C0003 ",
+  "sku": "DJP-0123",
+  "quantity": 1,
+  "unit_price": 1099.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-001-01",
+  "customer_code": "C0001",
+  "sku": "DJP-0162",
+  "quantity": 4,
+  "unit_price": 29.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-BAD-01",
+  "customer_code": "C0001",
+  "quantity": 4,
+  "unit_price": 29.99,
+  "order_type": "retail",
+  "sku": "Blue Frock"
+ },
+ {
+  "external_order_id": "DJ-003-03",
+  "customer_code": "C0003",
+  "sku": "DJP-0129",
+  "quantity": 1,
+  "unit_price": 299.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-003-04",
+  "customer_code": "C0003",
+  "sku": "DJP-0086",
+  "quantity": 5,
+  "unit_price": "19.99",
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-003-05",
+  "customer_code": "C0003",
+  "sku": "DJP-0008",
+  "quantity": 2,
+  "unit_price": 89.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-003-06",
+  "customer_code": "C0003",
+  "sku": "DJP-0157",
+  "quantity": 5,
+  "unit_price": 19.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-004-01",
+  "customer_code": "C0004",
+  "sku": "DJP-0092",
+  "quantity": 3,
+  "unit_price": 109.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-004-02",
+  "customer_code": "C0004",
+  "sku": "DJP-0008",
+  "quantity": 4,
+  "unit_price": 89.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-005-01",
+  "customer_code": "C0005",
+  "sku": "DJP-0161",
+  "quantity": 4,
+  "unit_price": 349.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-005-02",
+  "customer_code": "C0005",
+  "sku": "DJP-0039",
+  "quantity": 4,
+  "unit_price": 1.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-003-05",
+  "customer_code": "C0003",
+  "sku": "DJP-0008",
+  "quantity": 2,
+  "unit_price": 89.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-BAD-02",
+  "customer_code": "C0001",
+  "quantity": 0,
+  "unit_price": 29.99,
+  "order_type": "retail",
+  "sku": "DJP-0162"
+ },
+ {
+  "external_order_id": "DJ-005-03",
+  "customer_code": "C0005",
+  "sku": "DJP-0003",
+  "quantity": 4,
+  "unit_price": 14.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-006-01",
+  "customer_code": "C0006",
+  "sku": "DJP-0192",
+  "quantity": 5,
+  "unit_price": 10999.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-006-02",
+  "customer_code": "C0006",
+  "sku": "DJP-0130",
+  "quantity": 1,
+  "unit_price": 349.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-006-03",
+  "customer_code": "C0006",
+  "sku": "DJP-0155",
+  "quantity": 4,
+  "unit_price": 24.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-006-04",
+  "customer_code": "C0006",
+  "sku": "DJP-0042",
+  "quantity": 4,
+  "unit_price": 0.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-007-01",
+  "customer_code": "C0007",
+  "sku": "DJP-0056",
+  "quantity": 1,
+  "unit_price": 49.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-007-02",
+  "customer_code": "C0007",
+  "sku": "DJP-0136",
+  "quantity": 1,
+  "unit_price": 499.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-007-03",
+  "customer_code": "C0007",
+  "sku": "DJP-0009",
+  "quantity": 2,
+  "unit_price": 69.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-006-04",
+  "customer_code": "C0006",
+  "sku": "DJP-0042",
+  "quantity": 4,
+  "unit_price": 0.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-BAD-03",
+  "customer_code": "C0001",
+  "quantity": 4,
+  "unit_price": 12.345,
+  "order_type": "retail",
+  "sku": "DJP-0162"
+ },
+ {
+  "external_order_id": "DJ-007-04",
+  "customer_code": "C0007",
+  "sku": "DJP-0120",
+  "quantity": 4,
+  "unit_price": 9.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-007-05",
+  "customer_code": "C0007",
+  "sku": "DJP-0056",
+  "quantity": 1,
+  "unit_price": 49.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-007-06",
+  "customer_code": "C0007",
+  "sku": "DJP-0090",
+  "quantity": 5,
+  "unit_price": 89.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-008-01",
+  "customer_code": "C0008",
+  "sku": "DJP-0018",
+  "quantity": 2,
+  "unit_price": 8.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-008-02",
+  "customer_code": "C0008",
+  "sku": "DJP-0050",
+  "quantity": 3,
+  "unit_price": 9.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-008-03",
+  "customer_code": "C0008",
+  "sku": "DJP-0162",
+  "quantity": 4,
+  "unit_price": 29.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-008-04",
+  "customer_code": "C0008",
+  "sku": "DJP-0011",
+  "quantity": 3,
+  "unit_price": 1899.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-008-05",
+  "customer_code": "C0008",
+  "sku": "DJP-0108",
+  "quantity": 4,
+  "unit_price": 29.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-008-04",
+  "customer_code": "C0008",
+  "sku": "DJP-0011",
+  "quantity": 3,
+  "unit_price": 1899.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-BAD-04",
+  "customer_code": null,
+  "quantity": 4,
+  "unit_price": 29.99,
+  "order_type": "retail",
+  "sku": "DJP-0162"
+ },
+ {
+  "external_order_id": "DJ-008-06",
+  "customer_code": "C0008",
+  "sku": "DJP-0106",
+  "quantity": 1,
+  "unit_price": 349.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-009-01",
+  "customer_code": "C0009",
+  "sku": "DJP-0001",
+  "quantity": 3,
+  "unit_price": 9.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-009-02",
+  "customer_code": "C0009",
+  "sku": "DJP-0098",
+  "quantity": 2,
+  "unit_price": 13999.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-009-03",
+  "customer_code": "C0009",
+  "sku": "DJP-0132",
+  "quantity": 3,
+  "unit_price": 499.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-009-04",
+  "customer_code": "C0009",
+  "sku": "DJP-0090",
+  "quantity": 2,
+  "unit_price": 89.99,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-010-01",
+  "customer_code": "C0010",
+  "sku": "DJP-0041",
+  "quantity": 1,
+  "unit_price": 2.49,
+  "order_type": "retail"
+ },
+ {
+  "external_order_id": "DJ-010-02",
+  "customer_code": "C0010",
+  "sku": "DJP-0108",
+  "quantity": 5,
+  "unit_price": 29.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-011-01",
+  "customer_code": "C0011",
+  "sku": "DJP-0115",
+  "quantity": 4,
+  "unit_price": 14999.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-011-01",
+  "customer_code": "C0011",
+  "sku": "DJP-0115",
+  "quantity": 4,
+  "unit_price": 14999.99,
+  "order_type": "wholesale"
+ },
+ {
+  "external_order_id": "DJ-001-01#R",
+  "customer_code": "C0001",
+  "sku": "DJP-0162",
+  "quantity": 4,
+  "unit_price": 29.99,
+  "order_type": "wholesale"
+ }
+]

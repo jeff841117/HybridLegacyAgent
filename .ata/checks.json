@@ -1,0 +1,10 @@
+[
+  {
+    "name": "單元、整合與 E2E 測試",
+    "command": "python -m pytest -q",
+    "timeoutSec": 600,
+    "purpose": "Mock ERP 的 API／網頁／Chaos、冪等帳本與並行認領、熔斷器與退避、API 錯誤分類、降級決策；真 Chromium 操作老後台（公告 Modal、假卡死、截斷、重新登入、硬性逾時）；Chaos Mode 三輪 E2E 確認 ERP 零重複並產出失敗截圖",
+    "kind": "test",
+    "stage": "gate"
+  }
+]
