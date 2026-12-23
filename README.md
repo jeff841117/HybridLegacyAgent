@@ -86,12 +86,14 @@ python -m pytest                     # 單元 + 整合 + E2E 全部測試
 | `400` / `422` / `401` / `403` | **fail-fast**：直接 FAILED，不重試、不開瀏覽器 |
 | `501`（例如批發單 API 不支援）/ `404` / `405` | 本筆立刻改走瀏覽器；**不**計入熔斷器 |
 | `503` / `5xx` / `429` / 連線失敗 / 逾時 | 立刻改走瀏覽器；計入熔斷器（連續 3 次就開，30 秒內所有訂單直接走瀏覽器） |
+| `200` 但內容是維護頁、代理頁 | 查重：改由瀏覽器列表查。建單：視為「可能已寫入」，先查重再決定 |
 | API 查重失敗 | 查重改由瀏覽器列表做，**絕不**把「查不到」當成「不存在」 |
 | 要走瀏覽器、但網頁熔斷器開啟中 | `CIRCUIT_OPEN`：不開瀏覽器、不重試，毫秒級結束；API 能處理的訂單不受影響（見下方第 5 點） |
 
 ### 2. 雙重冪等防護
 
-- **本地帳本**（SQLite）：`idempotency_key = external_order_id`，狀態 `PENDING → COMPLETED / FAILED`。認領在同一個 `BEGIN IMMEDIATE` 交易裡完成，並附租約：多個 Agent 行程同時跑也只有一個拿得到同一張單；行程當掉後租約過期，下一個 run 接手。同一個 key 換了內容送進來，會被擋下（`idempotency_conflict`）。
+- **本地帳本**（SQLite）：`idempotency_key = external_order_id`，狀態 `PENDING → COMPLETED / FAILED`。認領在同一個 `BEGIN IMMEDIATE` 交易裡完成，並附租約：多個 Agent 行程同時跑也只有一個拿得到同一張單；行程當掉後租約過期，下一個 run 接手。同一個 key 換了內容送進來，會被擋下（`idempotency_conflict`）。每次送出前一刻再確認並延長租約，已被別的行程接手就不送（`ledger_lease_lost`）。
+- **帳本出錯不拖垮整批**：帳本被鎖住或租約遺失時，只有那一筆 FAILED，後面照常。ERP 已建立的訂單會保留 ERP 單號並標成 `ledger_not_closed`，不會被當成沒送出（規則見 [blueprint §3.3](docs/blueprint.md)）。
 - **遠端 pre-flight**：每一次「準備送出」前（含每次重試）都先到 ERP 查。API 路線用 `GET /api/v1/orders/{id}`，瀏覽器路線用列表的「完全符合」查詢，並在程式裡再逐字比對，避免 `ORD-1` 誤中 `ORD-10`。查到了就不送；查的時候失敗就退避重試，不盲送。查到的訂單內容與這次 payload 不同時，回報 `remote_payload_mismatch` 交給人處理，不會再建一張。
 - **模糊結果的處理**：API 寫入後才逾時（幽靈寫入），或網頁送出後卡死，都視為「可能已寫入」。下一步的 pre-flight 會發現它，結果標記 `duplicate_blocked=true`。
 
@@ -150,7 +152,7 @@ run 1 的 3 筆失敗、run 2 和 run 3 各 2 筆失敗，都是刻意設計的�
 | 失敗截圖 | 40 張 |
 | 點擊沒生效 / 非預期例外 | 0 / 0 |
 
-整套測試：`python -m pytest` → **132 passed**（unit 99、integration 17、e2e 16，約 141 秒）。瀏覽器整合測試在補回歸測試前另外連跑過 5 次，每次都是 11/11。
+整套測試：`python -m pytest` → **181 passed**（unit 147、integration 18、e2e 16，約 150 秒）。瀏覽器整合測試在補回歸測試前另外連跑過 5 次，每次都是 11/11。
 
 上面 E2E 的數字對應版本庫裡的 `artifacts/e2e_last_run.json`、`artifacts/e2e_breaker_last_run.json`。平常跑測試（含每次交付）只會把紀錄寫到 `artifacts/logs/`（不進版本庫），不會改到這兩個檔；要刻意更新時加上環境變數，並在同一個 commit 裡改 README 的數字：
 
@@ -235,6 +237,7 @@ artifacts/    failures/（截圖與 DOM）、logs/（JSON log）
 ## 已知限制
 
 - 依序處理訂單（單一瀏覽器）。要水平擴充就開多個 Agent 行程共用帳本；租約保證同一張單同時只有一個行程在處理。
+- 行程在「確認租約」與「送出」之間被整個凍結（例如電腦休眠）超過租約時間時，醒來仍可能送出；ERP 不認得租約，無法代為拒絕。
 - 頁面主執行緒若被 JS 無窮迴圈卡死，`page.content()` 沒有 timeout 可設；目前的混沌只模擬「後端不回應」型的卡死。
 - Mock ERP 的 `/__admin` 是給測試與示範用的控制面，用 `ERP_ADMIN_ENABLED=0` 關閉。
 - 網頁熔斷器開啟前，前 3 筆網頁訂單仍要各自把重試用完（預設每筆約 37 秒）；熔斷器的狀態只存在這次 run 的記憶體裡，下一次 run 會從關閉狀態重新開始。按鈕找不到時，該次嘗試會保守地標成「可能已送出」，下一次嘗試前一定先 pre-flight。

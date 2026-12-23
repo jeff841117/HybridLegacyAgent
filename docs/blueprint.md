@@ -52,6 +52,8 @@
 9. `PENDING` → `FAILED`（`REMOTE_PAYLOAD_MISMATCH`）：pre-flight 在 ERP 找到這把 key，
    但客戶、料號、數量、單價、類型任一欄與本次 payload 不同（本地帳本遺失時，第 7 條擋不到）。
    不送出、不覆寫，交給人處理。
+10. `PENDING` → `PENDING`（續租，`renew()`）：每次送出建單請求的前一刻，擁有者確認租約還在自己手上並延長。
+    租約過期但沒人接手 → 續租成功；已被別的 run 接手 → 丟 `LedgerError`，這次 run 不送出（§3.3）。
 
 `acquire()` 在單一 `BEGIN IMMEDIATE` 交易內完成「讀狀態 → 判斷 → 寫入」，
 所以多個 Agent 行程同時跑也不會兩個都拿到同一把 key。
@@ -66,12 +68,13 @@ acquire(key)
      loop attempt = 1..max_attempts
        route = api（API 允許 且 熔斷器未開）否則 browser
        [api]     GET 查重 ─ 存在 ─► COMPLETED
+                 確認並延長租約 ─ 已被接手／帳本無法存取 ─► FAILED（不送出，§3.3）
                  POST 建單 ─ 201 ─► COMPLETED(route=api)
                            ─ 400/422/401/403 ─► FAILED（fail-fast，不開瀏覽器）
                            ─ 501/503/逾時/連不上 ─► 本筆停用 API，立刻改 browser（不等 backoff）
        要走 browser 但網頁熔斷器開啟中 ─► CIRCUIT_OPEN（不開瀏覽器、不重試，帳本記 FAILED 供下次重跑）
        [browser] 登入 → 列表查重 ─ 存在 ─► COMPLETED
-                 開新增頁 → 關公告 Modal → 填表 → 按一次「提交訂單」→ 等成功橫幅
+                 開新增頁 → 關公告 Modal → 填表 → 確認並延長租約 → 按一次「提交訂單」→ 等成功橫幅
                            ─ 成功 ─► COMPLETED(route=browser)
                            ─ 網頁驗證錯誤 ─► FAILED（不可重試）
                            ─ 逾時/例外 ─► 截圖+DOM 存證，指數退避後重試（下一輪會先 pre-flight）
@@ -87,6 +90,8 @@ acquire(key)
 - `status`：`COMPLETED` / `FAILED` / `CIRCUIT_OPEN`。`CIRCUIT_OPEN` = 這筆需要瀏覽器，但網頁熔斷器
   開啟中，所以根本沒有嘗試；`route_used` 為 `none`，除非先前的 API 請求可能已寫入（幽靈寫入），
   那就是 `api`，下一次 run 會先 pre-flight。
+- `erp_order_no` 有值但 `status=FAILED`：ERP **已經有**這筆訂單，是別的環節出錯
+  （`ledger_not_closed`：帳本未能結案；`remote_payload_mismatch`：內容不同）。不可當成沒送出。
 - `duplicate_blocked`：Agent 原本要送出、但因帳本或 pre-flight 發現已存在而沒送出時為
   `true`。例如：畫面卡死後的重試，pre-flight 發現上一輪其實已寫入 → `route_used=browser`、
   `duplicate_blocked=true`。執行摘要的「擋下的重複下單次數」就是這個欄位為真的筆數。
@@ -105,6 +110,9 @@ acquire(key)
 | `429`（API） | 限流 | 降級（不在 API 上空等） | 是 | 否 |
 | `500` / `502` / `503` / `504`（API） | 服務不可用 | 降級；計入熔斷器 | 是 | 可能（視為模糊） |
 | 連線失敗（API） | 服務不可用 | 降級；計入熔斷器 | 是 | 否 |
+| 連上之後斷線（API POST 的 `ReadError`、`WriteError`、`RemoteProtocolError`） | **模糊結果** | 降級；計入熔斷器；瀏覽器送出前必做 pre-flight | 是 | **可能** |
+| `200` / `201` 但沒有 ERP 單號（API POST 收到維護頁、代理頁；`api_invalid_body`） | **模糊結果** | 降級；計入熔斷器；瀏覽器送出前必做 pre-flight | 是 | **可能** |
+| `200` 但不是可用的 JSON（API GET 查重；`api_get_invalid_body`） | 查重結果不可信 | 降級，由瀏覽器列表做 pre-flight；計入熔斷器 | 是 | — |
 | 讀取逾時（API POST） | **模糊結果** | 降級；計入熔斷器；瀏覽器送出前必做 pre-flight | 是 | **可能** |
 | API GET 查重失敗（任何原因） | 查重改走網頁 | 降級，由瀏覽器列表做 pre-flight | 是 | — |
 | API GET 回傳的 `external_id` 與查詢的不同（`api_get_id_mismatch`） | 查重結果不可信 | 降級，由瀏覽器列表做完全比對；外部單號一律整段 URL 編碼 | 是 | — |
@@ -145,6 +153,24 @@ acquire(key)
 - 每次嘗試都有硬性期限（deadline）：API 用 httpx 的 timeout；瀏覽器的每一步 timeout
   = `min(該步上限, deadline 剩餘時間)`，剩餘時間歸零立刻丟 `OperationTimeout`。
   所以單次嘗試的總時間有上限，不會因為某一步一直等而拖垮整批。
+
+### 3.3 本地帳本出錯
+
+帳本出錯只影響那一筆，後面的訂單照常處理，`run_finished` 一定會寫。每次都留一行 `event="ledger_error"`。
+
+| 時機 | `error_code` | 結果 |
+|---|---|---|
+| 送出前發現租約已被別的 run 接手 | `ledger_lease_lost` | `FAILED`，不送出 |
+| 送出前帳本無法存取（例如 `database is locked`） | `ledger_unavailable` | `FAILED`，不送出 |
+| ERP 已有訂單，但寫 `COMPLETED` 時失敗 | `ledger_not_closed` | `FAILED`，保留 `erp_order_no` 與 `route_used` |
+| 訂單本來就失敗，寫 `FAILED` 時又失敗 | 維持原本的錯誤碼 | `error` 後面加註帳本未能記錄 |
+
+- 前兩種若同一次 run 先前送出的建單請求可能已寫入，`route_used` 仍是那條路由，訊息會寫明「可能已送達 ERP」。
+- 帳本停在 `PENDING` 的訂單，等租約過期後由下一次 run 接手，一樣先 pre-flight，所以不會重複建單。
+- 送出前延長的租約 = `max(lease_s, 這次嘗試剩餘的 deadline + 5 秒)`。deadline 之後不會再送出任何東西，
+  所以從確認租約到最後一刻可能的點擊，別的 run 都接不走這筆。
+- 擋不到的情況：行程在「確認租約」與「送出」之間被整個凍結（例如電腦休眠）超過租約時間。ERP 不認得租約，
+  無法替我們拒絕遲到的請求。
 
 ---
 
@@ -242,7 +268,7 @@ CREATE INDEX IF NOT EXISTS idx_events_key ON sync_events(idempotency_key);
   每筆訂單結束時一定有一行 `event="order_result"`，欄位至少包含：
   `run_id`, `order_id`, `route_used`, `attempts`, `latency_ms`, `status`, `artifact_path`，
   另附 `fallback_reason`、`duplicate_blocked`、`erp_order_no`、`error`。
-  過程事件：`attempt_start`、`fallback`、`preflight_hit`、`backoff`、`artifact_captured`、`circuit_open`。
+  過程事件：`attempt_start`、`fallback`、`preflight_hit`、`backoff`、`artifact_captured`、`circuit_open`、`ledger_error`。
   網頁熔斷器：`attempt_failed.structural`、`browser_structural_failure`（含 `consecutive`/`threshold`）、
   `browser_circuit_open`（含 `reopened`）、`browser_circuit_half_open`、`browser_circuit_closed`、
   `browser_structural_streak_reset`、`browser_short_circuited`；`run_finished.summary.browser_breaker`
@@ -260,3 +286,5 @@ CREATE INDEX IF NOT EXISTS idx_events_key ON sync_events(idempotency_key);
 4. `COMPLETED` 是終態。
 5. 每一次瀏覽器例外都會留下 `.png` + `.html`（截圖失敗時至少留 `.html`）。
 6. `CIRCUIT_OPEN` 的訂單不會啟動瀏覽器、不會送出任何建單請求，帳本記 `FAILED`（下次 run 會重跑）。
+7. 送出建單請求之前，一定剛確認過租約還在自己手上。失去租約或帳本無法存取時不送。
+8. 帳本出錯只讓那一筆 `FAILED`，不會中止整批；ERP 已有的訂單一定保留 ERP 單號。

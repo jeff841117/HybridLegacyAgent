@@ -12,6 +12,13 @@ from typing import Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 
+# Technical limits, not business rules: far above any price the ERP accepts (1,000,000), so a price
+# that is merely too high still gets the ERP's own HTTP 400. 28 digits is Decimal's default precision;
+# beyond it normalize() would round the price or overflow.
+MAX_UNIT_PRICE = Decimal("1000000000000")
+MAX_UNIT_PRICE_DIGITS = 28
+
+
 class Route(str, Enum):
     API = "api"
     BROWSER = "browser"
@@ -34,7 +41,7 @@ class OrderIn(BaseModel):
     customer_code: str = Field(min_length=1)
     sku: str = Field(min_length=1)
     quantity: int
-    unit_price: Decimal
+    unit_price: Decimal = Field(ge=-MAX_UNIT_PRICE, le=MAX_UNIT_PRICE, max_digits=MAX_UNIT_PRICE_DIGITS)
     order_type: Literal["retail", "wholesale"] = "retail"
 
     def _price_text(self) -> str:

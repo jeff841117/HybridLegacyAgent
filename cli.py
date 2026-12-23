@@ -53,7 +53,7 @@ def _matches(result: SyncResult, expected: tuple[Status, Optional[Route], Option
 
 def _progress(result: SyncResult) -> None:
     mark = {Status.COMPLETED: "OK  ", Status.CIRCUIT_OPEN: "OPEN"}.get(result.status, "FAIL")
-    extra = result.erp_order_no or result.error_code or ""
+    extra = " ".join(filter(None, [result.erp_order_no, result.error_code]))
     dup = " dup-blocked" if result.duplicate_blocked else ""
     print(f"  [{mark}] {result.order_id:<24} {result.route_used.value:<19} tries={result.attempts} "
           f"{result.latency_ms:>6} ms  {extra}{dup}", flush=True)

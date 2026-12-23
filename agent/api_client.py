@@ -55,7 +55,12 @@ class ErpApiClient:
         except httpx.TransportError as exc:
             raise FallbackRequired(f"API unreachable: {exc}", code="api_unreachable") from exc
         if resp.status_code == 200:
-            found = resp.json()
+            try:
+                found = resp.json()
+            except ValueError as exc:
+                raise FallbackRequired(
+                    f"API lookup answered 200 but not with JSON: {_detail(resp)}", code="api_get_invalid_body"
+                ) from exc
             if not isinstance(found, dict) or found.get("external_id") != external_id:
                 # The ERP answered for a different order: the lookup cannot be trusted,
                 # so let the browser's exact-match lookup decide.
@@ -63,6 +68,8 @@ class ErpApiClient:
                 raise FallbackRequired(
                     f"API lookup for {external_id!r} returned order {got!r}", code="api_get_id_mismatch"
                 )
+            if not found.get("erp_order_no"):
+                raise FallbackRequired("API lookup answered without an ERP order number", code="api_get_invalid_body")
             return found
         if resp.status_code == 404 and _json_field(resp, "error") == "not_found":
             return None  # the ERP's own "no such order", not a missing route
@@ -84,11 +91,20 @@ class ErpApiClient:
             raise FallbackRequired(f"API timed out after sending: {exc}", code="api_timeout", ambiguous=True) from exc
         except httpx.TimeoutException as exc:
             raise FallbackRequired(f"API timed out: {exc}", code="api_timeout") from exc
+        except (httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError) as exc:
+            # The connection broke after it was established: same doubt as a read timeout.
+            raise FallbackRequired(f"API connection lost: {exc}", code="api_unreachable", ambiguous=True) from exc
         except httpx.TransportError as exc:
             raise FallbackRequired(f"API unreachable: {exc}", code="api_unreachable") from exc
 
         code = resp.status_code
         if code in (200, 201):
+            if not _json_field(resp, "erp_order_no"):
+                # A maintenance or proxy page, or a broken answer. The ERP may have created the order.
+                raise FallbackRequired(
+                    f"API answered HTTP {code} without an ERP order number: {_detail(resp)}",
+                    code="api_invalid_body", ambiguous=True,
+                )
             return resp.json()
         if code in (400, 422):
             raise NonRetryableError(f"ERP rejected the order: {_detail(resp)}", code="validation_error")
@@ -120,6 +136,8 @@ def _json_field(resp: httpx.Response, key: str) -> Optional[str]:
 def _detail(resp: httpx.Response) -> str:
     try:
         body = resp.json()
-        return str(body.get("message") or body.get("error") or body)[:300]
     except ValueError:
         return resp.text[:300]
+    if isinstance(body, dict):
+        body = body.get("message") or body.get("error") or body
+    return str(body)[:300]

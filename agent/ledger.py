@@ -172,6 +172,18 @@ class IdempotencyLedger:
                 raise LedgerError(f"lease for {key!r} is not held by run {run_id!r}")
             return conn.execute("SELECT attempts FROM sync_ledger WHERE idempotency_key = ?", (key,)).fetchone()[0]
 
+    def renew(self, key: str, run_id: str, lease_s: float) -> None:
+        """Prove this run still holds the lease and extend it, in one step. An expired lease nobody
+        took over is renewed; one that was taken over raises LedgerError."""
+        with self._tx() as conn:
+            cur = conn.execute(
+                "UPDATE sync_ledger SET lease_expires_at = ?, updated_at = ?"
+                " WHERE idempotency_key = ? AND status = ? AND lease_owner = ?",
+                (self._clock() + lease_s, _now_iso(), key, PENDING, run_id),
+            )
+            if cur.rowcount != 1:
+                raise LedgerError(f"lease for {key!r} is not held by run {run_id!r}")
+
     def complete(self, key: str, run_id: str, *, route_used: str, erp_order_no: Optional[str], detail: str = "") -> None:
         self._finish(key, run_id, COMPLETED, route_used=route_used, erp_order_no=erp_order_no, error=None, detail=detail)
 

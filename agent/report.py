@@ -118,7 +118,7 @@ def render_summary(report: RunReport) -> str:
                     str(x.latency_ms),
                     "Y" if x.duplicate_blocked else "",
                     x.fallback_reason or "",
-                    x.erp_order_no or (x.error_code or ""),
+                    " ".join(filter(None, [x.erp_order_no, x.error_code])),
                 ]
                 for x in report.results
             ],

@@ -6,6 +6,7 @@ Per-order flow and the meaning of every result field: docs/blueprint.md §2.3–
 from __future__ import annotations
 
 import random
+import sqlite3
 import time
 import traceback
 import uuid
@@ -38,6 +39,15 @@ class BrowserWorkerLike(Protocol):
 
 
 WorkerFactory = Callable[[AgentConfig, ArtifactStore, JsonLogger], BrowserWorkerLike]
+
+
+# Everything the local ledger can throw at us: the lease is gone, or SQLite itself failed
+# (locked, disk full, damaged file).
+_LEDGER_ERRORS = (LedgerError, sqlite3.Error)
+
+# How much longer than the attempt's own deadline the lease confirmed before a create request lasts:
+# time for a request sent at the very last moment to be written by the ERP.
+_LEASE_MARGIN_S = 5.0
 
 
 def new_run_id() -> str:
@@ -87,6 +97,12 @@ def _browser_verdict(exc: SyncError) -> Optional[str]:
     if exc.phase == "confirm" or exc.code == "form_value_mismatch":
         return "healthy"
     return None  # launch failure, attempt deadline, a bug: says nothing about the UI
+
+
+def _ledger_reason(exc: Exception) -> str:
+    if isinstance(exc, LedgerError):
+        return "租約已由另一個執行接手"
+    return f"本機帳本無法存取（{exc}）"
 
 
 class HybridSyncAgent:
@@ -185,7 +201,10 @@ class HybridSyncAgent:
             )
 
         key = order.external_order_id
-        acq = self.ledger.acquire(key, order.payload_hash(), self.run_id, self.config.lease_s)
+        try:
+            acq = self.ledger.acquire(key, order.payload_hash(), self.run_id, self.config.lease_s)
+        except _LEDGER_ERRORS as exc:
+            return self._ledger_failed(t0, key, exc)
         if acq.outcome is Acquire.ALREADY_COMPLETED:
             self.log.event("preflight_hit", order_id=key, source="local_ledger", erp_order_no=acq.entry.erp_order_no)
             return self._finish(
@@ -205,6 +224,15 @@ class HybridSyncAgent:
             self.log.event("stale_lease_reclaimed", level="WARN", order_id=key, previous_owner=acq.entry.lease_owner)
 
         st = _Attempt(order)
+        try:
+            return self._sync_acquired(t0, st)
+        except _LEDGER_ERRORS as exc:
+            return self._ledger_failed(t0, key, exc, st)
+
+    def _sync_acquired(self, t0: float, st: _Attempt) -> SyncResult:
+        """Attempts for an order whose lease this run holds. A ledger error raised in here means the
+        lease could not be confirmed before the next step, so the order stops there."""
+        order, key = st.order, st.order.external_order_id
         while st.attempts < self.config.max_attempts:
             route = st.last_route = self._choose_route(st)
             if route is Route.BROWSER and not self._browser_gate(st):
@@ -221,9 +249,9 @@ class HybridSyncAgent:
                 st.artifacts += exc.artifacts
                 self.log.event("attempt_failed", level="ERROR", order_id=key, attempt=st.attempts, route=route.value,
                                error_code=exc.code, retryable=False, structural=exc.structural, error=str(exc))
-                self.ledger.fail(key, self.run_id, error=f"{exc.code}: {exc}")
+                note = self._record_failure(key, f"{exc.code}: {exc}")
                 return self._finish(t0, key, Status.FAILED, st.submitted_route or route, st.attempts,
-                                    error_code=exc.code, error=str(exc), st=st)
+                                    error_code=exc.code, error=f"{exc}{note}", st=st)
             except (RetryableError, _Unexpected) as exc:
                 if isinstance(exc, _Unexpected):
                     exc = exc.as_retryable()
@@ -253,19 +281,64 @@ class HybridSyncAgent:
                     msg = f"ERP already has {erp_no} for this key but with different {', '.join(diffs)}"
                     self.log.event("remote_payload_mismatch", level="ERROR", order_id=key, erp_order_no=erp_no,
                                    fields=diffs, remote=outcome.remote)
-                    self.ledger.fail(key, self.run_id, error=f"remote_payload_mismatch: {msg}")
+                    note = self._record_failure(key, f"remote_payload_mismatch: {msg}")
                     return self._finish(t0, key, Status.FAILED, route_used, st.attempts, erp_order_no=erp_no,
-                                        duplicate_blocked=True, error_code="remote_payload_mismatch", error=msg, st=st)
-            self.ledger.complete(key, self.run_id, route_used=route_used.value, erp_order_no=erp_no,
-                                 detail="preflight hit" if found_existing else f"created via {route.value}")
+                                        duplicate_blocked=True, error_code="remote_payload_mismatch",
+                                        error=f"{msg}{note}", st=st)
+            try:
+                self.ledger.complete(key, self.run_id, route_used=route_used.value, erp_order_no=erp_no,
+                                     detail="preflight hit" if found_existing else f"created via {route.value}")
+            except _LEDGER_ERRORS as exc:
+                # The order IS in the ERP. Keep its number, so nobody takes this failure for "not sent".
+                self._log_ledger_error("complete", key, exc, erp_order_no=erp_no)
+                return self._finish(t0, key, Status.FAILED, route_used, st.attempts, erp_order_no=erp_no,
+                                    duplicate_blocked=found_existing, error_code="ledger_not_closed",
+                                    error=f"訂單已在 ERP（{erp_no}），但本機帳本未能結案：{_ledger_reason(exc)}。"
+                                          "請勿手動重送，下次執行會先查重", st=st)
             return self._finish(t0, key, Status.COMPLETED, route_used, st.attempts, erp_order_no=erp_no,
                                 duplicate_blocked=found_existing, st=st)
 
         err = st.last_error
         code = err.code if err else "retries_exhausted"
-        self.ledger.fail(key, self.run_id, error=f"retries_exhausted: {code}")
+        note = self._record_failure(key, f"retries_exhausted: {code}")
         return self._finish(t0, key, Status.FAILED, st.submitted_route or st.last_route or Route.NONE, st.attempts,
-                            error_code="retries_exhausted", error=f"last error {code}: {err}", st=st)
+                            error_code="retries_exhausted", error=f"last error {code}: {err}{note}", st=st)
+
+    # -- ledger trouble ---------------------------------------------------------------------
+    def _confirm_lease(self, st: _Attempt, deadline: Deadline) -> None:
+        """Called right before every create request; raises if another run took the order over.
+        The renewed lease outlasts this attempt's deadline, and nothing is sent after the deadline
+        (e.g. a click that waits for a modal), so no other run can start on the order meanwhile."""
+        lease_s = max(self.config.lease_s, deadline.remaining() + _LEASE_MARGIN_S)
+        self.ledger.renew(st.order.external_order_id, self.run_id, lease_s)
+
+    def _log_ledger_error(self, operation: str, key: str, exc: Exception, **fields: Any) -> None:
+        self.log.event("ledger_error", level="ERROR", order_id=key, operation=operation, error=repr(exc), **fields)
+
+    def _record_failure(self, key: str, error: str) -> str:
+        """Mark the order FAILED in the ledger. If that fails too, the order's own error stays the
+        reported one; the returned note is added to it."""
+        try:
+            self.ledger.fail(key, self.run_id, error=error)
+            return ""
+        except _LEDGER_ERRORS as exc:
+            self._log_ledger_error("fail", key, exc)
+            return f"（另外，本機帳本未能記下這次失敗：{_ledger_reason(exc)}）"
+
+    def _ledger_failed(self, t0: float, key: str, exc: Exception, st: Optional[_Attempt] = None) -> SyncResult:
+        """The ledger could not confirm that this order is ours, so nothing more is sent for it."""
+        self._log_ledger_error("before_send", key, exc)
+        self.breaker.release_trial()  # the API route may have been granted its one half-open trial
+        submitted = st.submitted_route if st else None
+        if submitted:
+            sent = f"先前經由 {submitted.value} 的建單請求可能已送達 ERP，下次執行會先查重再決定"
+        else:
+            sent = "這次執行沒有任何建單請求被 ERP 受理"
+        return self._finish(
+            t0, key, Status.FAILED, submitted or Route.NONE, st.attempts if st else 0,
+            error_code="ledger_lease_lost" if isinstance(exc, LedgerError) else "ledger_unavailable",
+            error=f"{_ledger_reason(exc)}，已停止處理這筆訂單；{sent}", st=st,
+        )
 
     # -- routes ---------------------------------------------------------------------------
     def _run_route(self, route: Route, st: _Attempt) -> _Outcome:
@@ -273,7 +346,7 @@ class HybridSyncAgent:
             if route is Route.API:
                 return self._attempt_api(st)
             return self._attempt_browser(st)
-        except (SyncError, LedgerError):
+        except (SyncError, *_LEDGER_ERRORS):
             raise
         except Exception as exc:  # noqa: BLE001 - a bug must not kill the batch; retry is safe (pre-flight first)
             self.log.event("unexpected_error", level="ERROR", order_id=st.order.external_order_id,
@@ -299,6 +372,7 @@ class HybridSyncAgent:
             if existing:
                 self.breaker.record_success()
                 return _Outcome(existing["erp_order_no"], True, existing)
+            self._confirm_lease(st, deadline)
             try:
                 created = self.api.create_order(order, deadline)
             except RemoteAlreadyExists:
@@ -328,6 +402,7 @@ class HybridSyncAgent:
         deadline = Deadline(self.config.browser_attempt_timeout_s, clock=self._clock)
 
         def on_submit() -> None:
+            self._confirm_lease(st, deadline)
             st.submitted_route = Route.BROWSER
 
         try:
@@ -394,9 +469,9 @@ class HybridSyncAgent:
         self.log.event("browser_short_circuited", level="WARN", order_id=key, breaker_state=bb.state,
                        attempts=st.attempts, fallback_reason=st.fallback_reason,
                        maybe_submitted_via=st.submitted_route.value if st.submitted_route else None)
-        self.ledger.fail(key, self.run_id, error=f"browser_circuit_open: {msg}")
+        note = self._record_failure(key, f"browser_circuit_open: {msg}")
         return self._finish(t0, key, Status.CIRCUIT_OPEN, st.submitted_route or Route.NONE, st.attempts,
-                            error_code="browser_circuit_open", error=msg, st=st)
+                            error_code="browser_circuit_open", error=f"{msg}{note}", st=st)
 
     def _on_fallback(self, st: _Attempt, exc: FallbackRequired) -> None:
         st.api_allowed = False

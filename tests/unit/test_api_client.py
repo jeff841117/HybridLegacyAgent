@@ -149,3 +149,40 @@ def test_get_route_missing_is_not_treated_as_absent():
 def test_get_failures_fall_back(handler):
     with pytest.raises(FallbackRequired):
         client_for(handler).get_order("X")
+
+
+MAINTENANCE_PAGE = "<html><body><h1>系統維護中</h1></body></html>"
+
+
+def responding_text(status: int, text: str):
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(status, text=text, headers={"content-type": "text/html; charset=utf-8"})
+
+    return handler
+
+
+@pytest.mark.parametrize("body", [MAINTENANCE_PAGE, "", '{"external_id": "X"}'], ids=["html", "empty", "no-number"])
+def test_get_200_without_a_usable_order_falls_back(body):
+    """A maintenance or proxy page answered 200: that is "could not check", never "does not exist"."""
+    with pytest.raises(FallbackRequired) as ei:
+        client_for(responding_text(200, body)).get_order("X")
+    assert ei.value.code == "api_get_invalid_body"
+    assert ei.value.counts_toward_breaker is True
+
+
+@pytest.mark.parametrize("status", [200, 201])
+@pytest.mark.parametrize("body", [MAINTENANCE_PAGE, "", "[]", '{"ok": true}'], ids=["html", "empty", "list", "no-number"])
+def test_create_2xx_without_an_order_number_is_ambiguous(order, status, body):
+    """Something answered, but not with an order number: the ERP may or may not have created it."""
+    with pytest.raises(FallbackRequired) as ei:
+        client_for(responding_text(status, body)).create_order(order)
+    assert ei.value.code == "api_invalid_body"
+    assert ei.value.ambiguous is True and ei.value.counts_toward_breaker is True
+
+
+@pytest.mark.parametrize("exc_type", [httpx.ReadError, httpx.WriteError, httpx.RemoteProtocolError])
+def test_connection_lost_after_connecting_is_ambiguous(order, exc_type):
+    """The connection broke once the request was on its way: the ERP may have created the order."""
+    with pytest.raises(FallbackRequired) as ei:
+        client_for(raising(exc_type)).create_order(order)
+    assert ei.value.code == "api_unreachable" and ei.value.ambiguous is True

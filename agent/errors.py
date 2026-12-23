@@ -71,4 +71,5 @@ class RemoteAlreadyExists(SyncError):
 
 
 class LedgerError(Exception):
-    """Local ledger invariant violated (e.g. lease lost). Never swallowed."""
+    """This run does not hold the lease it needs: another run took the order over. The order fails
+    with its own error_code (see docs/blueprint.md §3.3); the rest of the batch goes on."""
